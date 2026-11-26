@@ -19,6 +19,13 @@ impl From<ParseError> for PlcsvError {
         Self::new(ErrorKind::InvalidValue, &value.to_string())
     }
 }
+
+impl From<csv::Error> for PlcsvError {
+    fn from(value: csv::Error) -> Self {
+        Self::new(ErrorKind::Io, &value.to_string())
+    }
+}
+
 impl From<Error> for PlcsvError{
     fn from(value: Error) -> Self {
         Self::new(ErrorKind::Io, &value.to_string())

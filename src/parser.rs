@@ -1,24 +1,60 @@
 use std::collections::HashMap;
+use std::env::consts::OS;
 use std::fs::File;
-use std::io::BufReader;
+use std::io::{BufReader, Write};
 use std::path::Path;
 use chrono::{ NaiveDateTime, ParseError};
+use clap::error::ErrorKind;
 use xml::EventReader;
 use xml::reader::XmlEvent;
 use crate::error::PlcsvError;
 use crate::parser::ExtAttrsField::FieldId;
 use crate::parser::Fields::{Name, ID, StartDate, FinishDate, TaskExtAttr};
 
+const BOM : [u8; 3] = [0xEFu8, 0xBBu8, 0xBFu8];
+
 pub async fn parse_csv(input_path: &Path, output_path: &Path) -> Result<(), PlcsvError> {
-    let tasks = load_xml(input_path)?;
+    let (tasks, extra_atts) = load_xml(input_path)?;
     println!("Parsing {input_path:?} into {output_path:?}...");
 
+    let mut output_file = File::create_new(output_path)?;
 
+    if OS == "windows" {
+        // Include the BOM at the beginning or else Navisworks won't take it.
+        output_file.write_all(&BOM)?;
+    }
+
+    let mut wtr = csv::WriterBuilder::new()
+        .delimiter(b',')
+        .from_writer(&mut output_file);
+
+    let mut headers = vec![String::from("ID"), String::from("Name"), String::from("StartDate"), String::from("EndDate")];
+    headers.extend(extra_atts.to_vec().into_iter());
+    wtr.write_record(headers)?;
+
+
+    for task in tasks {
+        if task.extended_attr.is_none() {
+            return Err(PlcsvError::new(ErrorKind::Io, "Internal error"))
+        }
+
+        if let Some(ext_attrs) = &task.extended_attr {
+            let mut base_values = vec![task.id, task.name, task.start_date.format("%Y-%m-%d %H:%M:%S").to_string(), task.finish_date.format("%Y-%m-%d %H:%M:%S").to_string()];
+            let values_extension : Vec<_> = extra_atts.iter().map(|name| {
+                String::from(ext_attrs.get(name).unwrap())
+            }).collect();
+
+            base_values.extend(values_extension.into_iter());
+
+            wtr.write_record(base_values)?;
+        }
+    }
+    println!("Successfully parsed file!");
     Ok(())
 }
 
 
-pub fn load_xml(input_path: &Path) -> Result<Vec<Task>, PlcsvError> {
+fn load_xml(input_path: &Path) -> Result<(Vec<Task>, Vec<String>), PlcsvError> {
     let file = File::open(input_path)?;
     let file = BufReader::new(file);
 
@@ -161,12 +197,28 @@ pub fn load_xml(input_path: &Path) -> Result<Vec<Task>, PlcsvError> {
         }
     }
 
+    let extra_attrs_names:Vec<_>= file_extended_attr_map.iter().map(|entry| String::from(entry.1)).collect();
+
     let tasks : Vec<Task>= tasks.into_iter().map(|mut task| {
-        let new_attrs : Vec<_> = task.extended_attr.into_iter().map(|attr| {(String::from(file_extended_attr_map.get(&attr.0).unwrap()), attr.1) }).collect();
-        task.extended_attr = new_attrs;
+        let mut existing = vec![];
+        let mut new_attrs : Vec<_> = task.raw_extended_attr.unwrap().into_iter().map(|attr| {
+            let name = file_extended_attr_map.get(&attr.0).unwrap();
+            existing.push(String::from(name));
+            (String::from(name), attr.1)
+        }).collect();
+
+        let missing_attrs: Vec<_> = extra_attrs_names.iter().filter(|value| {!existing.contains(value)}).map(|name| {(String::from(name), String::from(""))}).collect();
+        new_attrs.extend(missing_attrs.into_iter());
+
+        let mut attrs_map:HashMap<String, String> = HashMap::new();
+        new_attrs.into_iter().for_each(|(name, value)| {attrs_map.insert(name, value);});
+
+        task.raw_extended_attr = None;
+        task.extended_attr = Some(attrs_map);
+
         task
     }).collect();
-    Ok(tasks)
+    Ok((tasks, extra_attrs_names))
 }
 
 enum Fields {
@@ -187,11 +239,12 @@ struct Task {
     name: String,
     start_date: NaiveDateTime,
     finish_date: NaiveDateTime,
-    extended_attr: Vec<(String, String)>,
+    raw_extended_attr: Option<Vec<(String, String)>>,
+    extended_attr: Option<HashMap<String, String>>,
 }
 
 impl Task {
     fn new (id: &str, name: &str, start_date: &str, finish_date: &str, extended_attrs : &Vec<(String, String)>) -> Result<Self, ParseError> {
-        Ok(Task {id: String::from(id), name: String::from(name), start_date: NaiveDateTime::parse_from_str(start_date, "%Y-%m-%dT%H:%M:%S")?, finish_date: NaiveDateTime::parse_from_str(finish_date, "%Y-%m-%dT%H:%M:%S")?, extended_attr: extended_attrs.to_vec()})
+        Ok(Task {id: String::from(id), name: String::from(name), start_date: NaiveDateTime::parse_from_str(start_date, "%Y-%m-%dT%H:%M:%S")?, finish_date: NaiveDateTime::parse_from_str(finish_date, "%Y-%m-%dT%H:%M:%S")?, raw_extended_attr: Some(extended_attrs.to_vec()), extended_attr: None})
     }
 }
