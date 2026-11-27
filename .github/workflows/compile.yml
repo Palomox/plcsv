@@ -1,0 +1,19 @@
+name: Build current version
+on:
+  push:
+    branches: [ "master" ]
+
+env:
+  CARGO_TERM_COLOR: always
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: cargo build --profile release
+      - name: Save artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          archive: 'false'
+          path: 'target/release/plcsv.exe'
