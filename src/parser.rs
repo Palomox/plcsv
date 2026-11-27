@@ -13,11 +13,23 @@ use crate::parser::Fields::{Name, ID, StartDate, FinishDate, TaskExtAttr};
 
 const BOM : [u8; 3] = [0xEFu8, 0xBBu8, 0xBFu8];
 
-pub async fn parse_csv(input_path: &Path, output_path: &Path) -> Result<(), PlcsvError> {
+pub async fn parse_csv(input_path: &Path, output_path: &Path, overwrite: &bool) -> Result<(), PlcsvError> {
     let (tasks, extra_atts) = load_xml(input_path)?;
     println!("Parsing {input_path:?} into {output_path:?}...");
 
-    let mut output_file = File::create_new(output_path)?;
+
+    let mut output_file : File;
+    if *overwrite {
+        output_file = File::create(output_path)?;
+    } else {
+        let res = File::create_new(output_path);
+        if let Err(e) = &res {
+            if e.kind() == std::io::ErrorKind::AlreadyExists {
+                return Err(PlcsvError::new(ErrorKind::Io, "The output file already exists, use --force if you want to overwrite it."));
+            }
+        }
+        output_file = res?;
+    }
 
     if OS == "windows" {
         // Include the BOM at the beginning or else Navisworks won't take it.

@@ -22,7 +22,10 @@ pub enum Action {
         output: Option<PathBuf>,
         /// Path of the ProjectLibre project in XML format to parse.
         #[clap(value_parser=clap::value_parser!(PathBuf))]
-        input: PathBuf
+        input: PathBuf,
+        /// Include this flag if you want the CLI to overwrite an existing output file
+        #[arg(short, long)]
+        force: bool
     }
 }
 
@@ -30,7 +33,7 @@ pub enum Action {
 impl Cli {
     pub async fn exec(&self) -> Result<(), PlcsvError> {
         match &self.subcommand {
-            Action::Parse { output, input } => {
+            Action::Parse { output, input, force } => {
                 // validation
                 if input.is_dir() {
                     return Err(PlcsvError::new(ErrorKind::ValueValidation, "You need to provide an input file, not a directory"));
@@ -61,7 +64,7 @@ impl Cli {
                         output_path
                     }
                 };
-                parse_csv(&input,&output_path).await
+                parse_csv(&input,&output_path, force).await
             }
         }
     }
