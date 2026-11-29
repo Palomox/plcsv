@@ -1,5 +1,5 @@
 use std::ffi::{OsStr, OsString};
-use std::path::{PathBuf};
+use std::path::{ PathBuf};
 use clap::{Parser, Subcommand};
 use clap::error::ErrorKind;
 use crate::error::PlcsvError;
@@ -42,14 +42,19 @@ impl Cli {
                 let output_path = match output {
                     Some(path) => {
                         // Validate provided output or add filename if a directory was provided
-                        if path.is_dir() {
+                        if path.is_dir() | path.as_os_str().as_encoded_bytes().last().is_some_and(|char| {(*char==b'\\') | (*char== b'/')}) { // Whether it is an existing dir, or the user has specified an output dir (trailing slash is understood to mean this)
                             println!("A directory has been provided as the output path. The output file will have the same name as the input");
                             let mut filename = OsString::from(&input.file_stem().unwrap_or(OsStr::new("output")));
                             filename.push(".csv");
                             let output_path = path.join(filename);
                             output_path
                         } else {
-                            PathBuf::from(path)
+                            // Output file is specified (no trailing slash) but without extension. If the user is outputting something with an extension that is not .csv, the program does not change it
+                            if let None = path.extension() {
+                                PathBuf::from(path).with_added_extension("csv")
+                            } else {
+                                PathBuf::from(path)
+                            }
                         }
                     },
                     None => {
