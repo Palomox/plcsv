@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::env::consts::OS;
 use std::fs;
-use std::fs::File;
+use std::fs::{File};
 use std::io::{BufReader, Write};
 use std::path::Path;
 use chrono::{ NaiveDateTime, ParseError};
@@ -15,6 +15,8 @@ use crate::parser::Fields::{Name, ID, StartDate, FinishDate, TaskExtAttr};
 const BOM : [u8; 3] = [0xEFu8, 0xBBu8, 0xBFu8];
 
 pub async fn parse_csv(input_path: &Path, output_path: &Path, overwrite: &bool) -> Result<(), PlcsvError> {
+    let (tasks, extra_attrs_names) = load_xml(input_path)?;
+
     let mut output_file : File;
     if *overwrite {
         output_file = File::create(output_path)?;
@@ -38,7 +40,6 @@ pub async fn parse_csv(input_path: &Path, output_path: &Path, overwrite: &bool) 
         .delimiter(b',')
         .from_writer(&mut output_file);
 
-    let (tasks, extra_attrs_names) = load_xml(input_path)?;
     println!("Parsing {input_path:?} into {output_path:?}...");
 
     let mut headers = vec![String::from("ID"), String::from("Name"), String::from("StartDate"), String::from("EndDate")];
@@ -72,11 +73,26 @@ fn load_xml(input_path: &Path) -> Result<(Vec<Task>, Vec<String>), PlcsvError> {
     let file = BufReader::new(file);
 
     let parser = EventReader::new(file);
+
+    let file_kind = infer::get_from_path(input_path)?;
+
+    if file_kind.is_none() {
+        return Err(PlcsvError::new(ErrorKind::Io, "The input file must be an XML file!"));
+    }
+
+    if let Some(filetype) = file_kind {
+        if filetype.extension() != "xml" {
+            return Err(PlcsvError::new(ErrorKind::Io, "The input file must be an XML file!"));
+        }
+    }
+
     println!("Loading {input_path:?}...");
+
     let mut depth = 0;
 
     let mut in_task = false;
     let mut in_extended_def = false;
+    let mut is_right_schema = false;
 
     let mut field : Option<Fields> = None;
     let mut ext_attr_field : Option<ExtAttrsField> = None;
@@ -129,7 +145,7 @@ fn load_xml(input_path: &Path) -> Result<(Vec<Task>, Vec<String>), PlcsvError> {
                     }
                 }
             }
-            Ok(XmlEvent::StartElement { name, .. }) => {
+            Ok(XmlEvent::StartElement { name, namespace, .. }) => {
                 match name.local_name.as_str() {
                     "Task" => {
                         in_task = true;
@@ -166,7 +182,19 @@ fn load_xml(input_path: &Path) -> Result<(Vec<Task>, Vec<String>), PlcsvError> {
                             ext_attr_field = Some(FieldId(None));
                         }
                     },
-
+                    "Project" => {
+                        match namespace.get("") {
+                            None => {
+                                return Err(PlcsvError::new(ErrorKind::Io, "The input XML file must follow the Microsoft Project (https://schemas.microsoft.com/project) schema!")); // Wrong schema. Return early. Unlikely to trigger at this point anyway
+                            },
+                            Some(schema) => {
+                                if (schema != "http://schemas.microsoft.com/project") && (schema != "https://schemas.microsoft.com/project") {
+                                  return Err(PlcsvError::new(ErrorKind::Io, "The input XML file must follow the Microsoft Project (https://schemas.microsoft.com/project) schema!"));
+                                }
+                                is_right_schema = true;
+                            }
+                        }
+                    },
                     _ => {
                     }
                 }
@@ -208,6 +236,10 @@ fn load_xml(input_path: &Path) -> Result<(Vec<Task>, Vec<String>), PlcsvError> {
             }
             _ => {}
         }
+    }
+
+    if !is_right_schema { // Final check after having read the whole file
+        return Err(PlcsvError::new(ErrorKind::Io, "The input XML file must follow the Microsoft Project (https://schemas.microsoft.com/project) schema!"));
     }
 
     let extra_attrs_names:Vec<_>= file_extended_attr_map.iter().map(|entry| String::from(entry.1)).collect();
