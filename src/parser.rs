@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 use std::env::consts::OS;
+use std::fs;
 use std::fs::File;
 use std::io::{BufReader, Write};
 use std::path::Path;
@@ -14,14 +15,11 @@ use crate::parser::Fields::{Name, ID, StartDate, FinishDate, TaskExtAttr};
 const BOM : [u8; 3] = [0xEFu8, 0xBBu8, 0xBFu8];
 
 pub async fn parse_csv(input_path: &Path, output_path: &Path, overwrite: &bool) -> Result<(), PlcsvError> {
-    let (tasks, extra_atts) = load_xml(input_path)?;
-    println!("Parsing {input_path:?} into {output_path:?}...");
-
-
     let mut output_file : File;
     if *overwrite {
         output_file = File::create(output_path)?;
     } else {
+        fs::create_dir_all(output_path.parent().unwrap())?;
         let res = File::create_new(output_path);
         if let Err(e) = &res {
             if e.kind() == std::io::ErrorKind::AlreadyExists {
@@ -40,8 +38,11 @@ pub async fn parse_csv(input_path: &Path, output_path: &Path, overwrite: &bool) 
         .delimiter(b',')
         .from_writer(&mut output_file);
 
+    let (tasks, extra_attrs_names) = load_xml(input_path)?;
+    println!("Parsing {input_path:?} into {output_path:?}...");
+
     let mut headers = vec![String::from("ID"), String::from("Name"), String::from("StartDate"), String::from("EndDate")];
-    headers.extend(extra_atts.to_vec().into_iter());
+    headers.extend(extra_attrs_names.to_vec().into_iter());
     wtr.write_record(headers)?;
 
 
@@ -52,7 +53,7 @@ pub async fn parse_csv(input_path: &Path, output_path: &Path, overwrite: &bool) 
 
         if let Some(ext_attrs) = &task.extended_attr {
             let mut base_values = vec![task.id, task.name, task.start_date.format("%Y-%m-%d %H:%M:%S").to_string(), task.finish_date.format("%Y-%m-%d %H:%M:%S").to_string()];
-            let values_extension : Vec<_> = extra_atts.iter().map(|name| {
+            let values_extension : Vec<_> = extra_attrs_names.iter().map(|name| {
                 String::from(ext_attrs.get(name).unwrap())
             }).collect();
 
