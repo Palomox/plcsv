@@ -1,3 +1,4 @@
+use crate::inner_case;
 use std::collections::HashMap;
 use std::env::consts::OS;
 use std::fs;
@@ -8,9 +9,10 @@ use chrono::{ NaiveDateTime };
 use clap::error::ErrorKind;
 use xml::EventReader;
 use xml::reader::XmlEvent;
+use crate::create_cases;
 use crate::error::{PlcsvError, TaskParseError};
 use crate::parser::ExtAttrsField::FieldId;
-use crate::parser::Fields::{Name, ID, StartDate, FinishDate, TaskExtAttr};
+use crate::parser::Fields::{Name, ID, StartDate, FinishDate, TaskExtAttr, IsNull};
 
 const BOM : [u8; 3] = [0xEFu8, 0xBBu8, 0xBFu8];
 
@@ -131,6 +133,9 @@ fn load_xml(input_path: &Path) -> Result<(Vec<Task>, Vec<String>), PlcsvError> {
                         Name => {
                             task_data.insert(Name, string);
                         }
+                        IsNull => {
+                            task_data.insert(IsNull, string);
+                        }
                         TaskExtAttr(None) => {
                             field = Some(TaskExtAttr(Some(string)));
                         },
@@ -152,30 +157,13 @@ fn load_xml(input_path: &Path) -> Result<(Vec<Task>, Vec<String>), PlcsvError> {
                 }
             }
             Ok(XmlEvent::StartElement { name, namespace, .. }) => {
-                match name.local_name.as_str() {
-                    "Task" => {
-                        in_task = true;
-                    },
-                    "ID" => {
-                        if in_task {
-                            field = Some(ID);
-                        }
-                    },
-                    "Name" => {
-                        if in_task {
-                            field = Some(Name);
-                        }
-                    },
-                    "Start" => {
-                        if in_task {
-                            field = Some(StartDate);
-                        }
-                    },
-                    "Finish" => {
-                        if in_task {
-                            field = Some(FinishDate);
-                        }
-                    },
+                create_cases!(match name.local_name.as_str(), in_task, field,
+                    "ID" => task>ID,
+                    "Name" => task>Name,
+                    "Start" => task>StartDate,
+                    "Finish" => task>FinishDate,
+                    "Task" => {in_task = true},
+                    "IsNull" => task>IsNull,
                     "ExtendedAttribute" => {
                         if depth == 2 {
                             in_extended_def = true;
@@ -195,23 +183,37 @@ fn load_xml(input_path: &Path) -> Result<(Vec<Task>, Vec<String>), PlcsvError> {
                             },
                             Some(schema) => {
                                 if (schema != "http://schemas.microsoft.com/project") && (schema != "https://schemas.microsoft.com/project") {
-                                  return Err(PlcsvError::new(ErrorKind::Io, "The input XML file must follow the Microsoft Project (https://schemas.microsoft.com/project) schema!"));
+                                    return Err(PlcsvError::new(ErrorKind::Io, "The input XML file must follow the Microsoft Project (https://schemas.microsoft.com/project) schema!"));
                                 }
                                 is_right_schema = true;
                             }
                         }
-                    },
-                    _ => {
-                    }
-                }
+                    });
                 depth +=1;
             },
             Ok(XmlEvent::EndElement { name, ..}) => {
-                match name.local_name.as_str() {
+                create_cases!(match name.local_name.as_str(), in_task, field,
+                    "ID" => task>none,
+                    "Name" => task>none,
+                    "Start" => task>none,
+                    "Finish" => task>none,
+                    "Value" => task>none,
+                    "IsNull" => task>none,
+                    "ExtendedAttribute" => {
+                        if in_task {
+                            field = None
+                        } else if depth == 3 {
+                            in_extended_def = false;
+                        }
+                    },
+                    "FieldName" => {
+                        if in_extended_def {
+                            ext_attr_field = None;
+                        }},
                     "Task" => {
                         in_task = false;
 
-                        match Task::from_options(task_data.remove(&ID), task_data.remove(&Name), task_data.remove(&StartDate), task_data.remove(&FinishDate), &current_extended_attr) {
+                        match Task::from_options(task_data.remove(&ID), task_data.remove(&Name), task_data.remove(&StartDate), task_data.remove(&FinishDate), task_data.remove(&IsNull), &current_extended_attr) {
                             Ok(task) => {
                                 tasks.push(task);
                                 current_extended_attr.clear();
@@ -223,35 +225,14 @@ fn load_xml(input_path: &Path) -> Result<(Vec<Task>, Vec<String>), PlcsvError> {
                                     },
                                     TaskParseError::DateParsingError(id, error) => {
                                         eprintln!("Warning: Task {id} not parsed: Error parsing date: {error}");
+                                    },
+                                    TaskParseError::NullTaskError(id) => {
+                                        eprintln!("Warning: Task {id} has been ignored as it is null. Check your input file for a blank line.");
                                     }
                                 }
                             }
                         };
-                    }
-                    "ID" | "Name" | "Start" | "Finish" => {
-                        if in_task {
-                            field = None;
-                        }
-                    }
-                    "ExtendedAttribute" => {
-                        if in_task {
-                            field = None
-                        } else if depth == 3 {
-                            in_extended_def = false;
-                        }
-                    },
-                    "Value" => {
-                        if in_task {
-                            field = None;
-                        }
-                    },
-                    "FieldName" => {
-                        if in_extended_def {
-                            ext_attr_field = None;
-                        }
-                    }
-                    _ => {}
-                }
+                    });
                 depth -=1;
             }
             _ => {}
@@ -293,6 +274,7 @@ enum Fields {
     Name,
     StartDate,
     FinishDate,
+    IsNull,
     TaskExtAttr(Option<String>),
 }
 
@@ -315,10 +297,11 @@ impl Task {
         Ok(Task {id: String::from(id), name: String::from(name), start_date: NaiveDateTime::parse_from_str(&start_date, "%Y-%m-%dT%H:%M:%S").map_err(|e| {TaskParseError::from((String::from(id),e))})?, finish_date: NaiveDateTime::parse_from_str(&finish_date, "%Y-%m-%dT%H:%M:%S").map_err(|e| {TaskParseError::from((String::from(id),e))})?, raw_extended_attr: Some(extended_attrs.to_vec()), extended_attr: None})
     }
 
-    fn from_options (id: Option<String>, name: Option<String>, start_date: Option<String>, finish_date: Option<String>, extended_attrs : &Vec<(String, String)>) -> Result<Self, TaskParseError> {
+    fn from_options (id: Option<String>, name: Option<String>, start_date: Option<String>, finish_date: Option<String>, is_null: Option<String>, extended_attrs : &Vec<(String, String)>) -> Result<Self, TaskParseError> {
         if id.is_none() && name.is_none() {
             return Err(TaskParseError::UndefinedTaskError);
         }
+
         let identifier = if id.is_none() {
             &name
         } else {
@@ -330,6 +313,12 @@ impl Task {
         } else {
             &String::new()
         };
+
+        if let Some(null) = is_null {
+            if null == String::from("1") {
+                return Err(TaskParseError::NullTaskError(String::from(identifier)));
+            }
+        }
 
         if start_date.is_none() {
             eprintln!("Warning: Task {} is missing its start date!", identifier);
