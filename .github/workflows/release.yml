@@ -15,13 +15,14 @@ jobs:
     name: Create GitHub release
     needs:
       - build-windows
-    runs-on: ubuntu-latest
+    runs-on: windows-latest
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
       - name: Download built artifacts
-        uses: actions/download-artifact@v7.0.0
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8
         with:
-          name: "plcsv.exe"
+          pattern: *
           path: ${{github.workspace}}
+          merge-multiple: 'true'
       - run: gh release create -R "${GITHUB_REPOSITORY}" "${GITHUB_REF}" --generate-notes --draft "${GITHUB_WORKSPACE}"/plcsv.exe
