@@ -1,11 +1,26 @@
 use std::io::Error;
 use chrono::ParseError;
 use clap::error::ErrorKind;
+use crate::error::TaskParseError::DateParsingError;
 
 #[derive(Debug)]
 pub struct PlcsvError {
     pub kind: ErrorKind,
     pub message: String,
+}
+
+/// Error raised when a task cannot be parsed because it's missing both its ID and Name. Otherwise, it is partially parsed with a warning.
+pub enum TaskParseError {
+    /// Includes the task ID and chrono parse error.
+    DateParsingError(String, String),
+    UndefinedTaskError
+}
+
+impl From<(String, ParseError)> for TaskParseError {
+    fn from(err: (String, ParseError)) -> TaskParseError {
+        let (id, err) = err;
+        DateParsingError(id, err.to_string())
+    }
 }
 
 impl PlcsvError {
