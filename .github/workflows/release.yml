@@ -9,6 +9,8 @@ jobs:
     uses: ./.github/workflows/compile.yml
   create-release:
     name: Create GitHub release
+    needs:
+      - build-windows
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
