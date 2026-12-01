@@ -15,4 +15,9 @@ jobs:
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
+      - name: Download built artifacts
+        uses: actions/download-artifact@v7.0.0
+        with:
+          name: plcsv.exe
+          path: ${{github.workspace}}/target/release/plcsv.exe
       - run: gh release create -R "${GITHUB_REPOSITORY}" "${GITHUB_REF}" --generate-notes --draft "${GITHUB_WORKSPACE}"/target/release/plcsv.exe
