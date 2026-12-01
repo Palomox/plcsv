@@ -10,6 +10,8 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{github.ref}}
       - name: Build
         run: cargo build --profile release
       - name: Save artifacts
