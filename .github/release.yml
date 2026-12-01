@@ -1,4 +1,7 @@
 changelog:
+  exclude:
+    labels:
+      - ci
   categories:
     - title: Security fixes
       labels:
