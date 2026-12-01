@@ -4,20 +4,28 @@ use std::fs;
 use std::fs::{File};
 use std::io::{BufReader, Write};
 use std::path::Path;
-use chrono::{ NaiveDateTime, ParseError};
+use chrono::{ NaiveDateTime };
 use clap::error::ErrorKind;
 use xml::EventReader;
 use xml::reader::XmlEvent;
-use crate::error::PlcsvError;
+use crate::error::{PlcsvError, TaskParseError};
 use crate::parser::ExtAttrsField::FieldId;
 use crate::parser::Fields::{Name, ID, StartDate, FinishDate, TaskExtAttr};
 
 const BOM : [u8; 3] = [0xEFu8, 0xBBu8, 0xBFu8];
 
 pub async fn parse_csv(input_path: &Path, output_path: &Path, overwrite: &bool) -> Result<(), PlcsvError> {
-    let (tasks, extra_attrs_names) = load_xml(input_path)?;
 
     let mut output_file : File;
+
+    if output_path.exists() && !*overwrite {
+        // Exit early
+        return Err(PlcsvError::new(ErrorKind::Io, "The output file already exists, use --force if you want to overwrite it."));
+    }
+
+    let (tasks, extra_attrs_names) = load_xml(input_path)?;
+
+
     if *overwrite {
         output_file = File::create(output_path)?;
     } else {
@@ -87,24 +95,22 @@ fn load_xml(input_path: &Path) -> Result<(Vec<Task>, Vec<String>), PlcsvError> {
     }
 
     println!("Loading {input_path:?}...");
+    let mut is_right_schema = false;
+
 
     let mut depth = 0;
 
     let mut in_task = false;
     let mut in_extended_def = false;
-    let mut is_right_schema = false;
 
     let mut field : Option<Fields> = None;
     let mut ext_attr_field : Option<ExtAttrsField> = None;
     let mut file_extended_attr_map : HashMap<String, String> = HashMap::new();
 
 
-    let mut current_id = String::new();
-    let mut current_start_d = String::new();
-    let mut current_end_d = String::new();
-    let mut current_name = String::new();
-    let mut current_extended_attr: Vec<(String, String)> = vec![];
+    let mut task_data: HashMap<Fields, String> = HashMap::new();
 
+    let mut current_extended_attr: Vec<(String, String)> = vec![];
 
     let mut tasks: Vec<Task> = vec![];
 
@@ -114,16 +120,16 @@ fn load_xml(input_path: &Path) -> Result<(Vec<Task>, Vec<String>), PlcsvError> {
                 if let Some(actual_field) = &field {
                     match actual_field {
                         ID => {
-                            current_id = string;
+                            task_data.insert(ID, string);
                         }
                         StartDate => {
-                            current_start_d = string;
+                            task_data.insert(StartDate, string);
                         }
                         FinishDate => {
-                            current_end_d = string;
+                            task_data.insert(FinishDate, string);
                         }
                         Name => {
-                            current_name = string;
+                            task_data.insert(Name, string);
                         }
                         TaskExtAttr(None) => {
                             field = Some(TaskExtAttr(Some(string)));
@@ -204,9 +210,23 @@ fn load_xml(input_path: &Path) -> Result<(Vec<Task>, Vec<String>), PlcsvError> {
                 match name.local_name.as_str() {
                     "Task" => {
                         in_task = false;
-                        let task = Task::new(&current_id, &current_name, &current_start_d, &current_end_d, &current_extended_attr)?;
-                        tasks.push(task);
-                        current_extended_attr.clear();
+
+                        match Task::from_options(task_data.remove(&ID), task_data.remove(&Name), task_data.remove(&StartDate), task_data.remove(&FinishDate), &current_extended_attr) {
+                            Ok(task) => {
+                                tasks.push(task);
+                                current_extended_attr.clear();
+                            },
+                            Err(error) => {
+                                match error {
+                                    TaskParseError::UndefinedTaskError => {
+                                        eprintln!("Warning: A task has been ignored as it is missing both its name and ID. Check your input file.");
+                                    },
+                                    TaskParseError::DateParsingError(id, error) => {
+                                        eprintln!("Warning: Task {id} not parsed: Error parsing date: {error}");
+                                    }
+                                }
+                            }
+                        };
                     }
                     "ID" | "Name" | "Start" | "Finish" => {
                         if in_task {
@@ -258,6 +278,7 @@ fn load_xml(input_path: &Path) -> Result<(Vec<Task>, Vec<String>), PlcsvError> {
         let mut attrs_map:HashMap<String, String> = HashMap::new();
         new_attrs.into_iter().for_each(|(name, value)| {attrs_map.insert(name, value);});
 
+
         task.raw_extended_attr = None;
         task.extended_attr = Some(attrs_map);
 
@@ -266,6 +287,7 @@ fn load_xml(input_path: &Path) -> Result<(Vec<Task>, Vec<String>), PlcsvError> {
     Ok((tasks, extra_attrs_names))
 }
 
+#[derive(PartialEq, Hash, Eq)]
 enum Fields {
     ID,
     Name,
@@ -289,7 +311,32 @@ struct Task {
 }
 
 impl Task {
-    fn new (id: &str, name: &str, start_date: &str, finish_date: &str, extended_attrs : &Vec<(String, String)>) -> Result<Self, ParseError> {
-        Ok(Task {id: String::from(id), name: String::from(name), start_date: NaiveDateTime::parse_from_str(start_date, "%Y-%m-%dT%H:%M:%S")?, finish_date: NaiveDateTime::parse_from_str(finish_date, "%Y-%m-%dT%H:%M:%S")?, raw_extended_attr: Some(extended_attrs.to_vec()), extended_attr: None})
+    fn new(id: &str, name: &str, start_date: &str, finish_date: &str, extended_attrs : &Vec<(String, String)>) -> Result<Self, TaskParseError> {
+        Ok(Task {id: String::from(id), name: String::from(name), start_date: NaiveDateTime::parse_from_str(&start_date, "%Y-%m-%dT%H:%M:%S").map_err(|e| {TaskParseError::from((String::from(id),e))})?, finish_date: NaiveDateTime::parse_from_str(&finish_date, "%Y-%m-%dT%H:%M:%S").map_err(|e| {TaskParseError::from((String::from(id),e))})?, raw_extended_attr: Some(extended_attrs.to_vec()), extended_attr: None})
+    }
+
+    fn from_options (id: Option<String>, name: Option<String>, start_date: Option<String>, finish_date: Option<String>, extended_attrs : &Vec<(String, String)>) -> Result<Self, TaskParseError> {
+        if id.is_none() && name.is_none() {
+            return Err(TaskParseError::UndefinedTaskError);
+        }
+        let identifier = if id.is_none() {
+            &name
+        } else {
+            &id
+        };
+
+        let identifier = if let Some(name) = identifier {
+            name
+        } else {
+            &String::new()
+        };
+
+        if start_date.is_none() {
+            eprintln!("Warning: Task {} is missing its start date!", identifier);
+        }
+        if finish_date.is_none() {
+            eprintln!("Warning: Task {} is missing its end date!", identifier);
+        }
+        Task::new(&id.unwrap_or(String::new()), &name.unwrap_or(String::new()), &start_date.unwrap_or(String::new()), &finish_date.unwrap_or(String::new()), extended_attrs)
     }
 }
