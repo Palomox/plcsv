@@ -22,7 +22,7 @@ jobs:
       - name: Download built artifacts
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8
         with:
-          pattern: *
+          pattern: "*"
           path: ${{github.workspace}}
           merge-multiple: 'true'
       - run: gh release create -R "${GITHUB_REPOSITORY}" "${GITHUB_REF}" --generate-notes --draft "${GITHUB_WORKSPACE}"/plcsv.exe
