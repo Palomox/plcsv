@@ -1,0 +1,14 @@
+changelog:
+  categories:
+    - title: Security fixes
+      labels:
+        - security
+    - title: Breaking changes
+      labels:
+        - breaking-changes
+    - title: New Features
+      labels:
+        - enhancement
+    - title: Bug Fixes
+      labels:
+        - bug
