@@ -1,6 +1,6 @@
 [package]
 name = "plcsv"
-version = "0.6.0"
+version = "0.7.0"
 edition = "2024"
 
 [dependencies]
@@ -10,6 +10,7 @@ xml = "1.4.0"
 chrono = "0.4.45"
 csv = "1.4.0"
 infer = "0.22.0"
+owo-colors = {version = "4.4.2" }
 
 [profile.release]
 opt-level = 3

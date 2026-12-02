@@ -7,8 +7,10 @@ use std::io::{BufReader, Write};
 use std::path::Path;
 use chrono::{ NaiveDateTime };
 use clap::error::ErrorKind;
+use owo_colors::colors::css::Orange;
 use xml::EventReader;
 use xml::reader::XmlEvent;
+use owo_colors::OwoColorize;
 use crate::create_cases;
 use crate::error::{PlcsvError, TaskParseError};
 use crate::parser::ExtAttrsField::FieldId;
@@ -73,7 +75,7 @@ pub async fn parse_csv(input_path: &Path, output_path: &Path, overwrite: &bool) 
             wtr.write_record(base_values)?;
         }
     }
-    println!("Successfully parsed file!");
+    println!("{}", "Successfully parsed file!".green());
     Ok(())
 }
 
@@ -221,13 +223,13 @@ fn load_xml(input_path: &Path) -> Result<(Vec<Task>, Vec<String>), PlcsvError> {
                             Err(error) => {
                                 match error {
                                     TaskParseError::UndefinedTaskError => {
-                                        eprintln!("Warning: A task has been ignored as it is missing both its name and ID. Check your input file.");
+                                        eprintln!("{} {}", "Warning:".fg::<Orange>().bold(), "A task has been ignored as it is missing both its name and ID. Check your input file.");
                                     },
                                     TaskParseError::DateParsingError(id, error) => {
-                                        eprintln!("Warning: Task {id} not parsed: Error parsing date: {error}");
+                                        eprintln!("{} Task {id} not parsed: Error parsing date: {error}", "Warning:".fg::<Orange>().bold());
                                     },
                                     TaskParseError::NullTaskError(id) => {
-                                        eprintln!("Warning: Task {id} has been ignored as it is null. Check your input file for a blank line.");
+                                        eprintln!("{} Task {id} has been ignored as it is null. Check your input file for a blank line.", "Warning:".fg::<Orange>().bold());
                                     }
                                 }
                             }
@@ -321,10 +323,10 @@ impl Task {
         }
 
         if start_date.is_none() {
-            eprintln!("Warning: Task {} is missing its start date!", identifier);
+            eprintln!("{} Task {identifier} is missing its start date!", "Warning:".fg::<Orange>().bold());
         }
         if finish_date.is_none() {
-            eprintln!("Warning: Task {} is missing its end date!", identifier);
+            eprintln!("{} Task {identifier} is missing its end date!", "Warning:".fg::<Orange>().bold());
         }
         Task::new(&id.unwrap_or(String::new()), &name.unwrap_or(String::new()), &start_date.unwrap_or(String::new()), &finish_date.unwrap_or(String::new()), extended_attrs)
     }
