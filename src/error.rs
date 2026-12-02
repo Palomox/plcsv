@@ -13,7 +13,9 @@ pub struct PlcsvError {
 pub enum TaskParseError {
     /// Includes the task ID and chrono parse error.
     DateParsingError(String, String),
-    UndefinedTaskError
+    UndefinedTaskError,
+    /// String => task id, defined for null tasks
+    NullTaskError(String),
 }
 
 impl From<(String, ParseError)> for TaskParseError {

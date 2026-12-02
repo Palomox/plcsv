@@ -4,6 +4,7 @@ use crate::cli::Cli;
 pub mod cli;
 pub mod parser;
 pub mod error;
+pub mod macros;
 
 #[tokio::main]
 async fn main() {
