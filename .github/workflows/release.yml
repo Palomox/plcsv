@@ -11,10 +11,14 @@ jobs:
   build-windows:
     name: Build Windows executable
     uses: ./.github/workflows/compile.yml
+  create-installer:
+    name: Create Windows installer
+    uses: ./.github/workflows/build-installer.yml
+    needs: build-windows
   create-release:
     name: Create GitHub release
     needs:
-      - build-windows
+      - create-installer
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -27,4 +31,4 @@ jobs:
           pattern: "*"
           path: ${{github.workspace}}
           merge-multiple: 'true'
-      - run: gh release create -R "${GITHUB_REPOSITORY}" "${GITHUB_REF}" --generate-notes --draft "${GITHUB_WORKSPACE}"/plcsv.exe
+      - run: gh release create -R "${GITHUB_REPOSITORY}" "${GITHUB_REF}" --generate-notes --draft "${GITHUB_WORKSPACE}"/plcsv.exe "${GITHUB_WORKSPACE}"/plcsv-*-setup.exe

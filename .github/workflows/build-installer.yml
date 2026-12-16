@@ -1,0 +1,29 @@
+name: Build current version
+on:
+  push:
+    branches: [ "master", "develop" ]
+  workflow_call:
+env:
+  CARGO_TERM_COLOR: always
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{github.ref}}
+      - name: Download built artifacts
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8
+        with:
+          name: plcsv.exe
+          path: ${{github.workspace}}/target/release/
+          merge-multiple: 'true'
+      - name: Create installer from Inno script
+        uses: Minionguyjpro/Inno-Setup-Action@v1.2.2
+        with:
+          path: setup/installer.iss
+      - name: Save installer artifact
+        uses: actions/upload-artifact@v7
+        with:
+          archive: 'false'
+          path: 'setup/Output/plcsv-*-setup.exe'
