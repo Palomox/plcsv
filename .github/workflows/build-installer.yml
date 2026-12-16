@@ -17,9 +17,9 @@ jobs:
           path: ${{github.workspace}}/target/release/
           merge-multiple: 'true'
       - name: Update to Inno Setup 7
-        run: 'choco uninstall innosetup -y; winget install --accept-package-agreements --accept-source-agreements --disable-interactivity -e --id JRSoftware.InnoSetup.7; $env:Path += ";%localappdata%\Programs\Inno Setup 7\"'
+        run: 'choco uninstall innosetup -y; winget install --accept-package-agreements --accept-source-agreements --disable-interactivity -e --id JRSoftware.InnoSetup.7'
       - name: Create installer with Inno Setup
-        run: 'ISCC.exe setup\installer.iss'
+        run: '&"$env:Localappdata\Programs\Inno Setup 7\ISCC.exe" setup\installer.iss'
       - name: Save installer artifact
         uses: actions/upload-artifact@v7
         with:
