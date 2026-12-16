@@ -27,7 +27,7 @@ pub async fn parse_csv(input_path: &Path, output_path: &Path, overwrite: &bool) 
         return Err(PlcsvError::new(ErrorKind::Io, "The output file already exists, use --force if you want to overwrite it."));
     }
 
-    let (tasks, extra_attrs_names) = load_xml(input_path)?;
+    let (tasks, mut extra_attrs_names) = load_xml(input_path)?;
 
 
     if *overwrite {
@@ -55,7 +55,11 @@ pub async fn parse_csv(input_path: &Path, output_path: &Path, overwrite: &bool) 
     println!("Parsing {input_path:?} into {output_path:?}...");
 
     let mut headers = vec![String::from("ID"), String::from("Name"), String::from("StartDate"), String::from("EndDate")];
+
+    extra_attrs_names.sort();
+
     headers.extend(extra_attrs_names.to_vec().into_iter());
+
     wtr.write_record(headers)?;
 
 
@@ -229,7 +233,7 @@ fn load_xml(input_path: &Path) -> Result<(Vec<Task>, Vec<String>), PlcsvError> {
                                         eprintln!("{} Task {id} not parsed: Error parsing date: {error}", "Warning:".fg::<Orange>().bold());
                                     },
                                     TaskParseError::NullTaskError(id) => {
-                                        eprintln!("{} Task {id} has been ignored as it is null. Check your input file for a blank line.", "Warning:".fg::<Orange>().bold());
+                                        eprintln!("{} Task {id} has been ignored as it is null. Check your input project for a blank row.", "Warning:".fg::<Orange>().bold());
                                     }
                                 }
                             }
