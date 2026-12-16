@@ -17,7 +17,7 @@ jobs:
           path: ${{github.workspace}}/target/release/
           merge-multiple: 'true'
       - name: Create installer from Inno script
-        uses: Minionguyjpro/Inno-Setup-Action@v1.2.2
+        uses: Minionguyjpro/Inno-Setup-Action@v1.3.0
         with:
           path: setup/installer.iss
       - name: Save installer artifact
