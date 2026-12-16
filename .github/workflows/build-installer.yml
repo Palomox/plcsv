@@ -19,7 +19,7 @@ jobs:
       - name: Update to Inno Setup 7
         run: choco uninstall innosetup -y && winget install -e --id JRSoftware.InnoSetup.7
       - name: Create installer with Inno Setup
-        run: %localappdata%\Programs\Inno Setup 7\ISCC.exe setup\installer.iss
+        run: "%localappdata%\Programs\Inno Setup 7\ISCC.exe setup\installer.iss"
       - name: Save installer artifact
         uses: actions/upload-artifact@v7
         with:
