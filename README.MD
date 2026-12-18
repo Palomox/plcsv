@@ -6,14 +6,20 @@ The main usage of this CLI is to obtain CSV files you can import in Navisworks o
 
 ## Installation
 
+### Pre-compiled binaries
+You can download pre-compiled binaries for Windows from the Releases page. Due to the fact that most BIM software only runs on Windows, only Windows executables are available for the time being (but you can compile *nix ones from source, there are no OS-specific components. However, in non-Windows OSes, the CSV exported will be regular ``UTF-8`` without the BOM).
+#### Installer
+There is a Windows installer available on every release (`plcsv-x.x.x-setup.exe`), which you can download and run and will perform all setup necessary for you to be able to use `plcsv` with no additional manual setup
+
+As the installer is not signed, you will receive a Windows SmartScreen warning when you run it: this is due to the fact that Windows Defender has no reputation record on the executable, not because of it being unsafe.
+#### Standalone CLI
+You may also download just the `plcsv.exe` of the CLI which you must manually place somewhere within your `PATH`.  
+
 ### Installing with ``cargo``
-The easiest way to install the program is using cargo:
+You may also install the program is using cargo:
 ```bash
 cargo install --git https://github.com/Palomox/plcsv
 ```
-
-### Pre-compiled binaries
-You can download pre-compiled binaries for Windows from the Releases page, which you may place somewhere within your `PATH`. Due to the fact that most BIM software only runs on Windows, only Windows executables are available for the time being (but you can compile *nix ones from source, there are no OS-specific components. However, in non-Windows OSes, the CSV exported will be regular ``UTF-8`` without the BOM). 
 
 ### Compiling from source
 You can also compile ``plcsv`` from source using ``cargo``:
